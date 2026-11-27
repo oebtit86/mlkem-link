@@ -10,7 +10,7 @@ import serial
 from serial.tools import list_ports
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'apps/thai_bridge'))
+sys.path.insert(0, str(ROOT / 'apps/pc_bridge'))
 from protocol import encode, expect, message, pack_bytes, parse, unpack_bytes
 
 

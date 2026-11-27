@@ -15,7 +15,7 @@ Repository chứa app Python, firmware STM32 và công cụ kiểm chứng. Acce
 
 ```text
 Phia gui                                  Phia nhan
-KeyGen -> ek, dk                           PC Thai + STM32
+KeyGen -> ek, dk                           PC nhan + STM32
 ek                  ----- TCP ----->      ek + m ----- UART -----> Encaps
 ct                  <---- TCP ------      ct, ss <---- UART ------ STM32
 Decaps(ct, dk) -> ss
@@ -31,10 +31,10 @@ F411 không có RNG phần cứng. Cả hai cấu hình hiện nhận `m` 32 byt
 
 | Thành phần | Chức năng | Mã nguồn |
 |---|---|---|
-| Giao diện | Cấu hình TCP/UART, tiến trình trao đổi, nội dung giải mã | `apps/thai_bridge/app.py` |
-| Máy nhận TCP | Điều phối phiên, HKDF và xác thực AES-GCM | `apps/thai_bridge/bridge.py` |
-| Giao thức | Framing, Base64, kích thước, mã phiên và AAD | `apps/thai_bridge/protocol.py` |
-| Backend | Gọi DLL trên PC hoặc gửi yêu cầu UART | `apps/thai_bridge/backends.py` |
+| Giao diện | Cấu hình TCP/UART, tiến trình trao đổi, nội dung giải mã | `apps/pc_bridge/app.py` |
+| Máy nhận TCP | Điều phối phiên, HKDF và xác thực AES-GCM | `apps/pc_bridge/bridge.py` |
+| Giao thức | Framing, Base64, kích thước, mã phiên và AAD | `apps/pc_bridge/protocol.py` |
+| Backend | Gọi DLL trên PC hoặc gửi yêu cầu UART | `apps/pc_bridge/backends.py` |
 | Firmware | USART2, parser JSON, Encaps và quản lý bộ nhớ | `firmware/stm32_bridge/` |
 | Wrapper C | KeyGen, Encaps, Decaps và kiểm tra khóa trên PC | `src/` |
 | Kiểm chứng | Vector NIST ACVP, thử lỗi, pipeline và giao tiếp | `tests/`, các file `test_*.py` |
@@ -46,9 +46,9 @@ ML-KEM tái sử dụng **mlkem-native v2.0.0 portable C**. AES-GCM/HKDF sử d�
 Môi trường đã kiểm tra: Windows x64, Python 3.11.9 có Tkinter, GCC/MinGW-w64 cho DLL PC và Arm GNU GCC 11.2.0 cho firmware. Các lệnh thực thi tại thư mục gốc repository.
 
 ```powershell
-python -m pip install -r apps\thai_bridge\requirements.txt
+python -m pip install -r apps\pc_bridge\requirements.txt
 python tests\host\verify_acvp.py
-python apps\thai_bridge\app.py
+python apps\pc_bridge\app.py
 ```
 
 Lệnh `verify_acvp.py` tạo DLL và đối chiếu 80 ca NIST. Sau khi chuẩn bị môi trường, `CHAY_APP.cmd` khởi chạy giao diện. Chế độ **Demo trên PC** thực hiện toàn luồng bằng TCP loopback; tùy chọn **Thử sửa bản mã** kiểm tra nhánh từ chối tag không hợp lệ.
@@ -56,7 +56,7 @@ Lệnh `verify_acvp.py` tạo DLL và đối chiếu 80 ca NIST. Sau khi chuẩn
 Kiểm thử phần mềm:
 
 ```powershell
-python apps\thai_bridge\test_bridge.py
+python apps\pc_bridge\test_bridge.py
 python firmware\stm32_bridge\test_firmware.py
 ```
 
@@ -84,7 +84,7 @@ Phạm vi kiểm chứng được trình bày trong [VALIDATION.md](VALIDATION.m
 ## Tổ chức repository
 
 ```text
-apps/thai_bridge/       App Python, demo peer, giao thuc va test
+apps/pc_bridge/       App Python, demo peer, giao thuc va test
 firmware/stm32_bridge/  Firmware C, linker/startup, build va probe
 src/                   Wrapper ML-KEM va arena cho backend PC
 third_party/           Thu vien goc, license va provenance
@@ -94,7 +94,7 @@ README.md              Tong quan du an
 VALIDATION.md          Phuong phap va ket qua kiem chung
 ```
 
-Tài liệu thành phần: [Ứng dụng PC](apps/thai_bridge/README.md), [Đặc tả giao thức](apps/thai_bridge/PROTOCOL.md), [Firmware STM32](firmware/stm32_bridge/README.md).
+Tài liệu thành phần: [Ứng dụng PC](apps/pc_bridge/README.md), [Đặc tả giao thức](apps/pc_bridge/PROTOCOL.md), [Firmware STM32](firmware/stm32_bridge/README.md).
 
 ## Quản lý phiên bản
 

@@ -66,7 +66,7 @@ class BridgeTests(unittest.TestCase):
 
     def test_tcp_unicode_empty_large_and_fresh_sessions(self):
         server, events = self.server()
-        for text in ['Xin chào Thái 🔐\nDòng thứ hai', '', 'a' * MAX_TEXT]:
+        for text in ['Xin chào 🔐\nDòng thứ hai', '', 'a' * MAX_TEXT]:
             self.assertEqual('VERIFIED', send_text(*server.address, text, kem=self.kem))
             self.assertEqual(text, [d['text'] for k, d in events if k == 'plaintext'][-1])
         ids = [d['session'] for k, d in events if k == 'session']

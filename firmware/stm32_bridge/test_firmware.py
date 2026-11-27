@@ -12,7 +12,7 @@ from contextlib import redirect_stdout
 import io
 from build import COMMON, HERE, PORTABLE, ROOT
 
-sys.path.insert(0, str(ROOT / 'apps/thai_bridge'))
+sys.path.insert(0, str(ROOT / 'apps/pc_bridge'))
 from backends import NativeKem, UartKem
 from bridge import BridgeServer
 from demo_peer import send_text

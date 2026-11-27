@@ -47,7 +47,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8765)
-    parser.add_argument('--text', default='Xin chào Thái! Đây là bản tin từ phía FPGA mô phỏng.')
+    parser.add_argument('--text', default='Xin chào! Đây là bản tin từ phía FPGA mô phỏng.')
     parser.add_argument('--tamper', action='store_true')
     args = parser.parse_args()
     print(send_text(args.host, args.port, args.text, args.tamper))

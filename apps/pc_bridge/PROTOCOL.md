@@ -5,7 +5,7 @@ Phiên bản 1 định nghĩa trao đổi giữa máy gửi, ứng dụng PC nh�
 ## Quy tắc chung
 
 - JSON UTF-8, object, trường `v` là số nguyên 1. Trường nhị phân mã hóa Base64 chuẩn có padding; không phải chuỗi hex.
-- `session`: 16 byte ngẫu nhiên do **PC Thái** tạo, biểu diễn bằng 32 ký tự hex thường. Phải trả lại đúng session ở mọi gói trong phiên.
+- `session`: 16 byte ngẫu nhiên do **PC nhận** tạo, biểu diễn bằng 32 ký tự hex thường. Phải trả lại đúng session ở mọi gói trong phiên.
 - TCP: **4 byte unsigned big-endian** chỉ độ dài JSON N, sau đó đúng N byte JSON. N từ 1 tới 131072. Không thêm newline ở TCP. Không giả định một recv trả đủ gói.
 - UART: **một dòng JSON kết thúc LF (`0A`)**, cho phép CR trước LF. Tối đa 4096 byte tính cả kết thúc dòng. 115200 baud, 8N1, không flow control. Không thêm prefix 4 byte của TCP vào UART.
 - Thời hạn nhận một frame TCP mặc định 20 giây; phản hồi UART 15 giây. App chỉ phục vụ một phiên tại một thời điểm.
@@ -13,15 +13,15 @@ Phiên bản 1 định nghĩa trao đổi giữa máy gửi, ứng dụng PC nh�
 
 Các JSON dưới là **mẫu cấu trúc**: thay các chuỗi mô tả bằng dữ liệu thật trước khi gửi.
 
-## 1. PC Thái → PC phía FPGA: hello
+## 1. PC nhận → PC phía FPGA: hello
 
-Ngay khi accept kết nối, Thái gửi:
+Ngay khi accept kết nối, máy nhận gửi:
 
 ```json
 {"v":1,"type":"hello","session":"32_ky_tu_hex_thuong","kem":"ML-KEM-768"}
 ```
 
-## 2. PC phía FPGA → PC Thái: khóa công khai
+## 2. PC phía FPGA → PC nhận: khóa công khai
 
 Phía FPGA/PS sinh cặp khóa từ d/z, giữ dk cục bộ và gửi:
 
@@ -29,9 +29,9 @@ Phía FPGA/PS sinh cặp khóa từ d/z, giữ dk cục bộ và gửi:
 {"v":1,"type":"key_offer","session":"cung_session","ek":"BASE64_1184_BYTE"}
 ```
 
-Không gửi dk, d hoặc z qua mạng. App Thái kiểm tra kích thước ek, rồi backend ML-KEM hoặc firmware STM32 phải kiểm tra giá trị khóa khi Encaps.
+Không gửi dk, d hoặc z qua mạng. App nhận kiểm tra kích thước ek, rồi backend ML-KEM hoặc firmware STM32 phải kiểm tra giá trị khóa khi Encaps.
 
-## 3. PC Thái → STM32 qua UART
+## 3. PC nhận → STM32 qua UART
 
 ```json
 {"v":1,"type":"encaps_request","session":"cung_session","ek":"BASE64_1184_BYTE","m":"BASE64_32_BYTE"}
@@ -61,7 +61,7 @@ Parser STM32 chấp nhận các trường theo bất kỳ thứ tự nào, kho�
 
 Các mã lỗi: `BAD_REQUEST`, `ENTROPY_REQUIRED`, `BAD_ENCODING`, `ENCAPS_FAILED`, `UART_FRAME`. Lỗi chưa đọc được session trả object lỗi không có session; lỗi sau khi đọc được session hợp lệ sẽ kèm session đó. Không có trường ct/ss khi lỗi. Hết 500 ms giữa hai byte, tràn buffer hoặc lỗi phần cứng UART làm bỏ phần còn lại tới LF. Chỉ gửi một yêu cầu rồi chờ phản hồi; khi mất nửa gói, reset board trước khi thử lại. Firmware không in log/banner vào UART dữ liệu.
 
-## 4. PC Thái → PC phía FPGA: bản mã KEM
+## 4. PC nhận → PC phía FPGA: bản mã KEM
 
 ```json
 {"v":1,"type":"kem_result","session":"cung_session","ct":"BASE64_1088_BYTE"}
@@ -79,7 +79,7 @@ HKDF-SHA256
 
 Phải dùng HKDF đầy đủ (extract + expand), không chỉ SHA256(ss), không dùng chuỗi session ASCII làm salt. Khóa AES có 256 bit.
 
-## 5. PC phía FPGA → PC Thái: văn bản mã hóa
+## 5. PC phía FPGA → PC nhận: văn bản mã hóa
 
 Văn bản được mã hóa UTF-8 trước khi đưa vào AES. Tối đa 65536 byte bản rõ, có thể rỗng. Tạo nonce 12 byte mới. Không tái dùng cặp khóa/nonce.
 
@@ -96,7 +96,7 @@ ciphertext_field = AES-256-GCM.encrypt(nonce, plaintext_utf8, AAD)
 
 App chỉ hiển thị khi GCM hợp lệ và bản rõ giải mã được UTF-8. Sai session, seq, kích thước, tag hoặc UTF-8 đều làm phiên thất bại.
 
-## 6. PC Thái → PC gửi: xác nhận
+## 6. PC nhận → PC gửi: xác nhận
 
 ```json
 {"v":1,"type":"ack","session":"cung_session","seq":0,"status":"verified"}

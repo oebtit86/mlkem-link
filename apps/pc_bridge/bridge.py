@@ -1,4 +1,4 @@
-"""Tram Thai: TCP -> Encaps backend -> TCP -> AES-GCM -> giao dien."""
+"""Tram nhan: TCP -> Encaps backend -> TCP -> AES-GCM -> giao dien."""
 import secrets
 import socket
 import threading

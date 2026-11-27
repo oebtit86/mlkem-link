@@ -61,7 +61,7 @@ Nạp firmware thay chương trình trong vùng Flash tương ứng. Không cầ
 
 ## Giao tiếp và kiểm thử thiết bị
 
-Lệnh `ping` trả thông tin profile/clock/arena. Lệnh `encaps_request` thực hiện Encaps. Firmware không phát banner hoặc log debug trên UART dữ liệu. Đặc tả đầy đủ tại [PROTOCOL.md](../../apps/thai_bridge/PROTOCOL.md).
+Lệnh `ping` trả thông tin profile/clock/arena. Lệnh `encaps_request` thực hiện Encaps. Firmware không phát banner hoặc log debug trên UART dữ liệu. Đặc tả đầy đủ tại [PROTOCOL.md](../../apps/pc_bridge/PROTOCOL.md).
 
 ```powershell
 python firmware\stm32_bridge\probe.py --list
@@ -80,8 +80,8 @@ Probe ghi báo cáo có thời điểm UTC, thông tin cổng và số lượt �
 Sau khi xác nhận UART, app chạy ở chế độ **STM32 qua UART** và demo peer cung cấp KeyGen/Decaps trên PC:
 
 ```powershell
-python apps\thai_bridge\app.py
-python apps\thai_bridge\demo_peer.py --host 127.0.0.1 --port 8765 --text "Thu nghiem STM32"
+python apps\pc_bridge\app.py
+python apps\pc_bridge\demo_peer.py --host 127.0.0.1 --port 8765 --text "Thu nghiem STM32"
 ```
 
 Hai lệnh chạy ở hai terminal riêng, app mở server trước khi peer kết nối.

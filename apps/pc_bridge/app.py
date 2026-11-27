@@ -1,4 +1,4 @@
-"""Giao dien desktop Python cho tram nhan Thai."""
+"""Giao dien desktop Python cho tram nhan."""
 import queue
 import threading
 import time
@@ -16,7 +16,7 @@ NAVY, TEAL, GREEN, RED = '#10263D', '#087E8B', '#178357', '#B74343'
 class BridgeApp:
     def __init__(self, root):
         self.root = root
-        root.title('ML-KEM Link | Trạm nhận Thái')
+        root.title('ML-KEM Link | Trạm nhận')
         root.geometry('1230x850')
         root.minsize(1050, 760)
         root.configure(bg=BG)
@@ -55,7 +55,7 @@ class BridgeApp:
         sidebar.pack(side='left', fill='y')
         sidebar.pack_propagate(False)
         self.label(sidebar, 'ML-KEM  /  LINK', 19, 'white', NAVY, True).pack(anchor='w', padx=22, pady=(27, 4))
-        self.label(sidebar, 'TRẠM NHẬN • THÁI', 10, '#63D3CE', NAVY, True).pack(anchor='w', padx=23)
+        self.label(sidebar, 'TRẠM NHẬN • PC', 10, '#63D3CE', NAVY, True).pack(anchor='w', padx=23)
         self.label(sidebar, 'Cầu nối mạng ↔ UART\nGiải mã nội dung trên PC', 11, '#BDD0E2', NAVY,
                    justify='left').pack(anchor='w', padx=23, pady=(14, 24))
         self.label(sidebar, '01   CHỌN THIẾT BỊ ENCAPS', 9, '#91ABC4', NAVY, True).pack(anchor='w', padx=22)
@@ -134,7 +134,7 @@ class BridgeApp:
         self.input = tk.Text(left, height=5, wrap='word', font=('Segoe UI', 11), relief='flat',
                              bg='#F4F7FB', fg=INK, padx=10, pady=10)
         self.input.pack(fill='both', expand=True)
-        self.input.insert('1.0', 'Xin chào Thái!\nBản tin này đi qua TCP và được giải mã bằng AES-256-GCM.')
+        self.input.insert('1.0', 'Xin chào!\nBản tin này đi qua TCP và được giải mã bằng AES-256-GCM.')
         tk.Checkbutton(left, text='Thử sửa bản mã để kiểm tra từ chối', variable=self.tamper,
                        bg=CARD, fg=MUTED, font=('Segoe UI', 9), anchor='w').pack(fill='x', pady=7)
         self.demo_btn = self.button(left, 'Gửi bản tin demo', self.demo)

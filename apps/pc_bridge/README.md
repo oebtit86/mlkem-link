@@ -18,9 +18,9 @@ Thời gian hiển thị ở mục Encaps/UART bao gồm thời gian truyền v�
 Python có Tkinter, dependency trong `requirements.txt` và DLL `build_artifacts/host/mlkem_api.dll` cho chế độ demo. DLL được build bằng GCC/MinGW-w64. Các lệnh chạy từ thư mục gốc repository:
 
 ```powershell
-python -m pip install -r apps\thai_bridge\requirements.txt
+python -m pip install -r apps\pc_bridge\requirements.txt
 python tests\host\verify_acvp.py
-python apps\thai_bridge\app.py
+python apps\pc_bridge\app.py
 ```
 
 `CHAY_APP.cmd` tại thư mục gốc và `start.cmd` tại thư mục app khởi chạy cùng giao diện. Chế độ UART không cần DLL ở máy nhận; demo peer và kiểm thử trên PC cần DLL.
@@ -43,7 +43,7 @@ Mặc định server nhận tại `127.0.0.1:8765`. Kết nối LAN sử dụng 
 Lệnh chạy phía gửi trên cùng máy:
 
 ```powershell
-python apps\thai_bridge\demo_peer.py --host 127.0.0.1 --port 8765 --text "Thu nghiem ML-KEM"
+python apps\pc_bridge\demo_peer.py --host 127.0.0.1 --port 8765 --text "Thu nghiem ML-KEM"
 ```
 
 Chế độ **STM32 qua UART** sử dụng cổng COM của adapter nối MCU, baud 115200 và firmware trong [phân hệ STM32](../../firmware/stm32_bridge/README.md). Cổng COM chỉ được mở bởi một chương trình tại một thời điểm. Nút gửi demo của GUI dành cho chế độ PC; phép thử UART sử dụng demo peer riêng.
@@ -66,7 +66,7 @@ Chế độ **STM32 qua UART** sử dụng cổng COM của adapter nối MCU, b
 Bộ kiểm thử app ghi nhận 11/11 PASS ngày 23/11/2026, gồm Unicode, nội dung rỗng/64 KiB, phiên mới, sửa tag, UART giả lập, timeout, hủy, sai phiên/độ dài, TCP phân mảnh và dừng kết nối. Lệnh tái lập:
 
 ```powershell
-python apps\thai_bridge\test_bridge.py
+python apps\pc_bridge\test_bridge.py
 ```
 
 Chưa kiểm chứng UART vật lý, hai PC vật lý hoặc Internet/NAT. Giao thức chưa xác thực danh tính đối tác bằng TLS/chứng thư. ACK chưa có MAC riêng. Log không chứa khóa, seed hay bản rõ; nội dung giải mã chỉ hiển thị trên giao diện. Python không bảo đảm xóa mọi bản sao khóa trong bộ nhớ.

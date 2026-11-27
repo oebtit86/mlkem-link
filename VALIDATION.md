@@ -39,7 +39,7 @@ Log đầy đủ được sinh cục bộ trong `build_artifacts/`; không commi
 
 ```powershell
 python tests\host\verify_acvp.py
-python apps\thai_bridge\test_bridge.py
+python apps\pc_bridge\test_bridge.py
 python firmware\stm32_bridge\test_firmware.py
 python firmware\stm32_bridge\build.py --board all
 ```
