@@ -8,7 +8,13 @@ import hashlib,json,subprocess,sys
 r=Path(__file__).resolve().parents[2]; src=r/'src'; h=r/'tests/host'
 out=r/'build_artifacts/host'; out.mkdir(parents=True,exist_ok=True)
 U8=C.c_uint8; P=C.POINTER(U8)
-subprocess.run(['gcc','-std=c99','-O2','-Wall','-Wextra','-Werror','-shared',str(src/'mlkem_backend.c'),str(src/'mlkem_api.c'),str(src/'mlkem_workspace.c'),'-o',str(out/'mlkem_api.dll')],check=True)
+# GCC tren Windows khong doc duoc duong dan co dau: build o ban sao ASCII neu can.
+sys.path.insert(0,str(r/'tools')); import ascii_build
+base=ascii_build.build_root(r,['src','third_party/mlkem-native/upstream/mlkem'])
+stage_out=base/'build_artifacts/host'; stage_out.mkdir(parents=True,exist_ok=True)
+built=ascii_build.run(['gcc','-std=c99','-O2','-Wall','-Wextra','-Werror','-shared',base/'src/mlkem_backend.c',base/'src/mlkem_api.c',base/'src/mlkem_workspace.c','-o',stage_out/'mlkem_api.dll'],base)
+if built.returncode: sys.exit(built.stdout+built.stderr)
+ascii_build.copy_back(stage_out,out)
 lib=C.CDLL(str(out/'mlkem_api.dll'))
 for name,nargs in [('keygen',4),('encaps',4),('decaps',3),('check_pk',1),('check_sk',1)]:
     f=getattr(lib,'mlkem_'+name); f.argtypes=[P]*nargs; f.restype=C.c_int

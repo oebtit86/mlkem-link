@@ -146,19 +146,31 @@ size_t bridge_handle(const char *request, size_t length, char *response, size_t 
         error = "BAD_REQUEST";
     } else if (equals(f.type, "ping") && f.seen == 7U) {
         header(&w, "pong", f.session);
-        text(&w, ",\"board\":\"" BRIDGE_BOARD "\",\"entropy\":\"pc-os-urandom\",\"clock_hz\":16000000,\"arena_bytes\":32768,\"arena_peak\":");
-        number(&w, stm32_arena_peak()); text(&w, "}\n");
+        text(&w, ",\"board\":\"" BRIDGE_BOARD "\",\"entropy\":\"pc-os-urandom\",\"clock_hz\":");
+        number(&w, BOARD_SYSCLK_HZ);
+        text(&w, ",\"uart\":\"" BRIDGE_UART_NAME "\",\"baud\":"); number(&w, BRIDGE_BAUD);
+        text(&w, ",\"opt\":\"" BRIDGE_OPT "\",\"arena_bytes\":"); number(&w, STM32_ARENA_CAP);
+        text(&w, ",\"arena_peak\":"); number(&w, stm32_arena_peak()); text(&w, "}\n");
     } else if (!equals(f.type, "encaps_request")) { error = "BAD_REQUEST"; }
     else if (!(f.seen & 16U)) { error = "ENTROPY_REQUIRED"; }
     else if (f.seen != 31U || !decode64(f.ek, ek, sizeof(ek)) || !decode64(f.m, seed, sizeof(seed))) {
         error = "BAD_ENCODING";
     } else {
+        uint32_t start, cycles;
+        int rc;
         stm32_arena_reset();
-        if (stm32_mlkem_enc_derand(ct, ss, ek, seed) != 0) { error = "ENCAPS_FAILED"; }
+        /* Chi do phan tinh toan Encaps (gom ca kiem tra ek theo FIPS 203),
+         * khong gom thoi gian nhan/gui UART hay giai ma Base64. */
+        start = bridge_cycles();
+        rc = stm32_mlkem_enc_derand(ct, ss, ek, seed);
+        cycles = bridge_cycles() - start;
+        if (rc != 0) { error = "ENCAPS_FAILED"; }
         else {
             header(&w, "encaps_result", f.session);
             text(&w, ",\"ct\":\""); encode64(&w, ct, sizeof(ct));
-            text(&w, "\",\"ss\":\""); encode64(&w, ss, sizeof(ss)); text(&w, "\"}\n");
+            text(&w, "\",\"ss\":\""); encode64(&w, ss, sizeof(ss));
+            text(&w, "\",\"encaps_cycles\":"); number(&w, cycles);
+            text(&w, ",\"clock_hz\":"); number(&w, BOARD_SYSCLK_HZ); text(&w, "}\n");
         }
     }
     if (error != NULL) {

@@ -1,6 +1,6 @@
 # Firmware Encaps STM32F411/F405
 
-Firmware C bare-metal thực hiện ML-KEM-768 Encaps theo yêu cầu UART từ ứng dụng PC. Mã nguồn dùng chung cho F411 và F405, với profile build riêng. Thuật toán được tích hợp từ mlkem-native v2.0.0 portable C; lớp UART, parser JSON/Base64, startup và cấu hình bộ nhớ thuộc phần triển khai của dự án.
+Firmware C bare-metal thực hiện ML-KEM-768 Encaps theo yêu cầu UART từ ứng dụng PC. Nhóm dùng **STM32F405** (profile mặc định của `build.py`); mã nguồn vẫn dùng chung với profile F411. Thuật toán được tích hợp từ mlkem-native v2.0.0 portable C; lớp UART, parser JSON/Base64, startup và cấu hình bộ nhớ thuộc phần triển khai của dự án.
 
 ## Thiết kế
 
@@ -17,13 +17,14 @@ F411 không có RNG phần cứng; F405 có RNG nhưng chưa được sử dụn
 | Thông số | F411 | F405 |
 |---|---|---|
 | Profile | `f411` | `f405` |
-| Clock | HSI 16 MHz | HSI 16 MHz |
+| Clock mặc định (`--clock pll`) | 84 MHz (PLL từ HSI) | 168 MHz (PLL từ HSI) |
+| Clock dự phòng (`--clock hsi`) | HSI 16 MHz | HSI 16 MHz |
 | UART | USART2, PA2 TX / PA3 RX | USART2, PA2 TX / PA3 RX |
-| Định dạng | 115200, 8N1, không flow control | Như F411 |
+| Định dạng | 115200 (đổi bằng `--baud`), 8N1, không flow control | Như F411 |
 | Bộ nhớ linker | 256 KiB Flash, 128 KiB SRAM | 256 KiB Flash, 128 KiB SRAM |
 | Arena / stack dự trù | 32 KiB / 16 KiB | 32 KiB / 16 KiB |
 
-HSI không phụ thuộc tần số thạch anh ngoài trên board. Firmware chưa tối ưu xung nhịp. Vùng CCM bổ sung của F405 không được sử dụng. Trường board trong phản hồi `pong` là nhãn build, không phải nhận dạng silicon tự động.
+PLL lấy nguồn từ HSI nên không phụ thuộc tần số thạch anh ngoài trên board (Black Pill 25 MHz, Nucleo 8 MHz…). Khi bật PLL, firmware tăng wait state Flash (2 WS cho F411, 5 WS cho F405) và bật prefetch + I/D cache trước khi chuyển xung nhịp; APB1 (USART2, TIM2) giữ 42 MHz cho cả hai chip. Bộ đếm DWT `CYCCNT` được bật để đo riêng phép Encaps. Vùng CCM bổ sung của F405 không được sử dụng. Trường board trong phản hồi `pong` là nhãn build, không phải nhận dạng silicon tự động.
 
 ### Kết nối UART và SWD
 
@@ -47,7 +48,16 @@ Compiler: Arm GNU GCC hỗ trợ Cortex-M4. Các lệnh thực thi tại thư m�
 python firmware\stm32_bridge\build.py --board all
 ```
 
-Compiler được chọn qua `--compiler`, biến `ARM_GCC` hoặc PATH. Cờ build: `-mcpu=cortex-m4 -mthumb -mfloat-abi=soft -Os`. Không sử dụng HAL, RTOS hoặc heap.
+Compiler được chọn qua `--compiler`, biến `ARM_GCC` hoặc PATH. Cờ build: `-mcpu=cortex-m4 -mthumb -mfloat-abi=soft -O2` (mặc định). Không sử dụng HAL, RTOS hoặc heap.
+
+| Tùy chọn | Giá trị | Ghi chú |
+|---|---|---|
+| `--clock` | `pll` (mặc định), `hsi` | `hsi` = 16 MHz, dùng khi board không lên với PLL |
+| `--opt` | `O2` (mặc định), `Os`, `O3` | Kích thước text: Os 11,4 KB, O2 13,7 KB, O3 16,3 KB |
+| `--uart` | `usart1` (mặc định), `usart2` | USART1 = PA9 TX / PA10 RX (APB2 84 MHz, BRR 729, +0,02%); USART2 = PA2 TX / PA3 RX |
+| `--baud` | `115200` (mặc định) | Script từ chối baud có sai số trên 2% so với APB1 |
+
+Nếu thư mục dự án có ký tự Unicode (ví dụ `đồ án môn học`), script tự sao mã nguồn sang thư mục tạm không dấu để biên dịch rồi chép sản phẩm về `build_artifacts/`.
 
 Sản phẩm build nằm tại `build_artifacts/stm32_bridge/f411/` và `f405/`: `mlkem_bridge.hex`, `.bin`, `.elf`, `.map`, log, metadata và báo cáo stack từng hàm `.su`. Các file này không thuộc source Git.
 
@@ -61,15 +71,16 @@ Nạp firmware thay chương trình trong vùng Flash tương ứng. Không cầ
 
 ## Giao tiếp và kiểm thử thiết bị
 
-Lệnh `ping` trả thông tin profile/clock/arena. Lệnh `encaps_request` thực hiện Encaps. Firmware không phát banner hoặc log debug trên UART dữ liệu. Đặc tả đầy đủ tại [PROTOCOL.md](../../apps/pc_bridge/PROTOCOL.md).
+Lệnh `ping` trả thông tin profile/clock/baud/mức tối ưu/arena. Lệnh `encaps_request` thực hiện Encaps. Firmware không phát banner hoặc log debug trên UART dữ liệu. Đặc tả đầy đủ tại [PROTOCOL.md](../../apps/pc_bridge/PROTOCOL.md).
 
 ```powershell
 python firmware\stm32_bridge\probe.py --list
 python firmware\stm32_bridge\probe.py --port COMx
 python firmware\stm32_bridge\probe.py --port COMx --self-test --pipeline
+python firmware\stm32_bridge\probe.py --port COMx --bench 100
 ```
 
-`COMx` là cổng adapter nối STM32. `--self-test` đối chiếu đủ ct và ss của 25 vector NIST. `--pipeline` thực hiện 8 lượt KeyGen PC → Encaps UART → Decaps PC với đầu vào mới; chế độ này cần DLL host được tạo bởi `tests/host/verify_acvp.py`.
+`COMx` là cổng adapter nối STM32. `--self-test` đối chiếu đủ ct và ss của 25 vector NIST. `--pipeline` thực hiện 8 lượt KeyGen PC → Encaps UART → Decaps PC với đầu vào mới; chế độ này cần DLL host được tạo bởi `tests/host/verify_acvp.py`. `--bench N` chạy N lần Encaps với 25 khóa NIST (mỗi lần đều đối chiếu kết quả), ghi file `.csv` từng lần đo và in bảng Markdown gồm chu kỳ MCU, ms trên MCU, thời gian vòng UART và Encaps trên PC để so sánh. Nếu build với `--baud` khác 115200 thì thêm cùng `--baud` cho probe.
 
 Tiêu chí đạt dự kiến trên thiết bị: `UART PING PASS`, `ACVP Encaps 25/25 PASS` và `PIPELINE ... 8/8 PASS`. Đây là tiêu chí kiểm thử, chưa phải kết quả đo trên MCU.
 
@@ -77,7 +88,7 @@ Mỗi yêu cầu phải chờ phản hồi trước khi gửi tiếp. Gói UART 
 
 Probe ghi báo cáo có thời điểm UTC, thông tin cổng và số lượt đạt trong `build_artifacts/stm32_bridge/`. Lượt lỗi không tạo báo cáo PASS mới. Cổng giả lập cũng có thể trả lời nên báo cáo giao thức không tự chứng minh phần cứng vật lý.
 
-Sau khi xác nhận UART, app chạy ở chế độ **STM32 qua UART** và demo peer cung cấp KeyGen/Decaps trên PC:
+Sau khi xác nhận UART, app chạy ở chế độ **STM32 qua UART**; nút **Gửi bản tin demo** trong app đóng vai phía FPGA. Cũng có thể chạy demo peer riêng:
 
 ```powershell
 python apps\pc_bridge\app.py
@@ -99,7 +110,8 @@ Test host biên dịch cùng handler C và backend bằng GCC trên PC, kiểm t
 
 | File | Chức năng |
 |---|---|
-| `main.c` | Clock, UART, vòng nhận/gửi |
+| `main.c` | Clock (PLL/HSI), DWT, UART, vòng nhận/gửi |
+| `board_config.h` | Tham số xung nhịp, baud, nhãn build theo profile |
 | `bridge.c`, `bridge.h` | JSON/Base64, framing, ping và Encaps |
 | `kem_backend.c`, `stm32_mlkem_config.h` | Tích hợp mlkem-native và cấu hình MCU |
 | `arena.c` | Bộ nhớ tạm và xóa dữ liệu |

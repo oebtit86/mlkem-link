@@ -87,6 +87,37 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual('UART simulated', [d['text'] for k, d in events if k == 'plaintext'][0])
         self.assertNotIn('ss', fake.request)
 
+    def test_uart_reports_mcu_time_separately(self):
+        # Firmware gui so chu ky DWT; app phai tach thoi gian MCU khoi thoi gian vong UART.
+        class TimedUart(FakeUart):
+            def write(self, data):
+                count = super().write(data)
+                result = parse(bytes(self.buffer).strip())
+                result.update(encaps_cycles=8_400_000, clock_hz=84_000_000)
+                self.buffer[:] = encode(result) + b'\n'
+                return count
+        backend = UartKem(None, baud=115200, transport=TimedUart(self.kem))
+        server, events = self.server(lambda: backend)
+        self.assertEqual('VERIFIED', send_text(*server.address, 'timed', kem=self.kem))
+        step = [d for k, d in events if k == 'step' and d['index'] == 1][0]
+        self.assertAlmostEqual(step['mcu_ms'], 100.0)
+        self.assertEqual((step['cycles'], step['clock_hz']), (8_400_000, 84_000_000))
+        self.assertIn('MCU 100.00 ms', step['detail'])
+        self.assertGreater(backend.last_stats['uart_wire_ms'], 250)  # ~3,3 KB o 115200 baud
+
+    def test_uart_rejects_bad_timing_fields(self):
+        pk, _ = self.kem.keygen()
+        for bad in [{'encaps_cycles': '1', 'clock_hz': 84_000_000}, {'encaps_cycles': -1, 'clock_hz': 1},
+                    {'encaps_cycles': 1}]:
+            class BadTiming(FakeUart):
+                def write(self, data, bad=bad):
+                    count = super().write(data)
+                    result = parse(bytes(self.buffer).strip()); result.update(bad)
+                    self.buffer[:] = encode(result) + b'\n'
+                    return count
+            with self.subTest(bad=bad), self.assertRaises(ProtocolError):
+                UartKem(None, transport=BadTiming(self.kem)).encaps(pk, '1' * 32)
+
     def test_uart_rejects_stale_session_and_bad_key_length(self):
         pk, _ = self.kem.keygen()
         for fault in ['session', 'length']:
@@ -135,6 +166,24 @@ class BridgeTests(unittest.TestCase):
         cipher = AESGCM(aes_key(ss, sid)); nonce = bytes(12)
         encrypted = cipher.encrypt(nonce, b'example', aad(sid))
         with self.assertRaises(InvalidTag): cipher.decrypt(nonce, encrypted, aad('2' * 32))
+
+    def test_interop_vector_file_matches_protocol(self):
+        # File gui cho phia FPGA phai dung voi code hien tai va tu giai ma duoc.
+        import hashlib, hmac, json
+        import interop_vector
+        stored = json.loads(interop_vector.OUTPUT.read_text(encoding='utf-8'))
+        self.assertEqual(stored, interop_vector.build_vector())
+        # HKDF tinh tay bang HMAC (RFC 5869), khong qua thu vien cryptography.
+        salt, ikm = bytes.fromhex(stored['input']['session']), bytes.fromhex(stored['input']['ss_hex'])
+        prk = hmac.new(salt, ikm, hashlib.sha256).digest()
+        okm = hmac.new(prk, b'MLKEM-BRIDGE/1 AES-256-GCM\x01', hashlib.sha256).digest()
+        self.assertEqual(okm.hex(), stored['hkdf_sha256']['okm_aes_key_hex'])
+        frame = bytes.fromhex(stored['tcp']['frame_hex'])
+        packet = parse(frame[4:])
+        self.assertEqual(int.from_bytes(frame[:4], 'big'), len(frame) - 4)
+        plain = AESGCM(okm).decrypt(unpack_bytes(packet, 'nonce', 12),
+                                    unpack_bytes(packet, 'ciphertext'), aad(packet['session']))
+        self.assertEqual(plain.decode('utf-8'), stored['input']['plaintext_utf8'])
 
     def test_disconnect_and_stop_do_not_hang(self):
         server, events = self.server()

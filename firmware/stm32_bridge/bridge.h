@@ -2,6 +2,7 @@
 #define STM32_BRIDGE_H
 #include <stddef.h>
 #include <stdint.h>
+#include "board_config.h"
 #define MLK_CONFIG_FILE "stm32_mlkem_config.h"
 #if defined(BRIDGE_F411)
 #define BRIDGE_BOARD "STM32F411"
@@ -21,6 +22,15 @@ size_t bridge_handle(const char *request, size_t length, char *response, size_t 
 void bridge_wipe(void *buffer, size_t length);
 void stm32_arena_reset(void);
 size_t stm32_arena_peak(void);
+
+/* Bo dem chu ky CPU (DWT->CYCCNT) de do rieng thoi gian Encaps tren MCU.
+ * main.c bat DWT luc khoi dong; ban host test luon tra 0. */
+#if BRIDGE_ON_MCU
+#define BRIDGE_DWT_CYCCNT (*(volatile uint32_t *)0xE0001004U)
+static inline uint32_t bridge_cycles(void) { return BRIDGE_DWT_CYCCNT; }
+#else
+static inline uint32_t bridge_cycles(void) { return 0U; }
+#endif
 
 /* Ghep dong UART va bo dong loi; dung chung tren MCU va bai test PC. */
 typedef struct {
