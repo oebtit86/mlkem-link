@@ -7,7 +7,7 @@ Phiên bản 1 định nghĩa trao đổi giữa máy gửi, ứng dụng PC nh�
 - JSON UTF-8, object, trường `v` là số nguyên 1. Trường nhị phân mã hóa Base64 chuẩn có padding; không phải chuỗi hex.
 - `session`: 16 byte ngẫu nhiên do **PC nhận** tạo, biểu diễn bằng 32 ký tự hex thường. Phải trả lại đúng session ở mọi gói trong phiên.
 - TCP: **4 byte unsigned big-endian** chỉ độ dài JSON N, sau đó đúng N byte JSON. N từ 1 tới 131072. Không thêm newline ở TCP. Không giả định một recv trả đủ gói.
-- UART: **một dòng JSON kết thúc LF (`0A`)**, cho phép CR trước LF. Tối đa 4096 byte tính cả kết thúc dòng. 115200 baud, 8N1, không flow control. Không thêm prefix 4 byte của TCP vào UART.
+- UART: **một dòng JSON kết thúc LF (`0A`)**, cho phép CR trước LF. Tối đa 4096 byte tính cả kết thúc dòng. Mặc định 115200 baud (đổi bằng `build.py --baud`, PC phải dùng cùng giá trị), 8N1, không flow control. Không thêm prefix 4 byte của TCP vào UART.
 - Thời hạn nhận một frame TCP mặc định 20 giây; phản hồi UART 15 giây. App chỉ phục vụ một phiên tại một thời điểm.
 - Mỗi kết nối TCP chứa đúng một lượt KEM và một bản tin AES với `seq=0`. Gửi tiếp phải tạo kết nối/phiên/KEM mới; app đóng socket sau ACK.
 
@@ -42,8 +42,10 @@ Thêm LF sau dấu `}`. PC cấp m 32 byte mới bằng `os.urandom(32)`. STM32 
 STM32 trả đúng một dòng:
 
 ```json
-{"v":1,"type":"encaps_result","session":"cung_session","ct":"BASE64_1088_BYTE","ss":"BASE64_32_BYTE"}
+{"v":1,"type":"encaps_result","session":"cung_session","ct":"BASE64_1088_BYTE","ss":"BASE64_32_BYTE","encaps_cycles":123456,"clock_hz":84000000}
 ```
+
+`encaps_cycles` là số chu kỳ CPU của riêng phép Encaps (đếm bằng DWT `CYCCNT`, gồm cả kiểm tra `ek`, không gồm nhận/gửi UART và giải mã Base64); `clock_hz` là tần số CPU lúc đo. Thời gian tính toán trên MCU = `encaps_cycles / clock_hz`. Hai trường này tùy chọn: app vẫn chấp nhận firmware cũ không gửi chúng; nếu có thì phải là số nguyên không âm. Bản firmware build cho PC (test) gửi 0.
 
 Nếu Encaps thất bại, có thể trả `{"v":1,"type":"error","session":"...","code":"ENCAPS_FAILED"}`; app coi đây là phiên lỗi và không giải mã. Phiên tiếp theo là yêu cầu mới. Mỗi yêu cầu dùng đầu vào ngẫu nhiên mới; không tái sử dụng m cố định từ test vector.
 
@@ -55,7 +57,7 @@ Firmware hỗ trợ kiểm tra kết nối:
 {"v":1,"type":"ping","session":"32_ky_tu_hex_thuong"}
 ```
 
-Phản hồi `pong` có cùng session và các trường `board`, `entropy`, `clock_hz`, `arena_bytes`, `arena_peak`. `board` là nhãn build, không phải nhận dạng chip tự động. Lệnh ping không làm Encaps và không trả khóa. `probe.py` hỗ trợ gửi ping.
+Phản hồi `pong` có cùng session và các trường `board`, `entropy`, `clock_hz`, `baud`, `opt`, `arena_bytes`, `arena_peak`. `board`, `baud` và `opt` (mức tối ưu GCC) là nhãn build, không phải nhận dạng chip tự động. Lệnh ping không làm Encaps và không trả khóa. `probe.py` hỗ trợ gửi ping.
 
 Parser STM32 chấp nhận các trường theo bất kỳ thứ tự nào, khoảng trắng JSON và CR trước LF; chỉ dùng chuỗi ASCII không escape cho tên trường/giá trị giao thức. Từ chối trường lạ, trùng trường, JSON lồng nhau, phiên không phải 32 hex thường, Base64 không đúng padding. Gửi đúng cấu trúc ở trên; không gửi JSON có tên trường viết dạng Unicode escape.
 

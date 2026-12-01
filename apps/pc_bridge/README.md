@@ -46,7 +46,9 @@ Lệnh chạy phía gửi trên cùng máy:
 python apps\pc_bridge\demo_peer.py --host 127.0.0.1 --port 8765 --text "Thu nghiem ML-KEM"
 ```
 
-Chế độ **STM32 qua UART** sử dụng cổng COM của adapter nối MCU, baud 115200 và firmware trong [phân hệ STM32](../../firmware/stm32_bridge/README.md). Cổng COM chỉ được mở bởi một chương trình tại một thời điểm. Nút gửi demo của GUI dành cho chế độ PC; phép thử UART sử dụng demo peer riêng.
+Chế độ **STM32 qua UART** sử dụng cổng COM của adapter nối MCU, baud mặc định 115200 (phải trùng `build.py --baud`) và firmware trong [phân hệ STM32](../../firmware/stm32_bridge/README.md). Cổng COM chỉ được mở bởi một chương trình tại một thời điểm. Nút **Gửi bản tin demo** dùng được ở cả hai chế độ: ở chế độ STM32, PC đóng vai phía FPGA (KeyGen/Decaps) còn Encaps chạy trên STM32 thật.
+
+Giao diện hiển thị hai số đo riêng: **Encaps (tổng vòng)** là thời gian từ lúc gửi yêu cầu UART tới khi nhận đủ kết quả; **Encaps thuần trên MCU** là `encaps_cycles / clock_hz` do firmware đo bằng DWT. Hiệu hai số chủ yếu là thời gian truyền UART.
 
 ## Cấu trúc module
 

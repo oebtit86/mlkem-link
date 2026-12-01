@@ -98,8 +98,15 @@ class BridgeServer:
         ct, ss = backend.encaps(pk, session, self.cancel)
         if self.cancel.is_set():
             return
-        self.emit('step', index=1, detail='Encaps hoàn tất; khóa chung giữ tại PC',
-                  encaps_ms=(time.perf_counter() - start) * 1000)
+        encaps_ms = (time.perf_counter() - start) * 1000
+        stats = getattr(backend, 'last_stats', None) or {}
+        detail = 'Encaps hoàn tất; khóa chung giữ tại PC'
+        if stats.get('mcu_ms') is not None:
+            # Firmware gui so chu ky DWT: tach rieng tinh toan tren MCU va truyen UART.
+            detail += (f" • MCU {stats['mcu_ms']:.2f} ms ({stats['cycles']:,} chu kỳ @ "
+                       f"{stats['clock_hz'] / 1e6:g} MHz), UART + chờ {encaps_ms - stats['mcu_ms']:.1f} ms")
+        self.emit('step', index=1, detail=detail, encaps_ms=encaps_ms,
+                  mcu_ms=stats.get('mcu_ms'), cycles=stats.get('cycles'), clock_hz=stats.get('clock_hz'))
         send(client, message('kem_result', session, ct=pack_bytes(ct)))
         self.emit('step', index=2, detail='Đã trả bản mã KEM: 1088 byte')
         packet = receive(client)

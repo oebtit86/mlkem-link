@@ -10,7 +10,8 @@ import unittest
 from unittest.mock import patch
 from contextlib import redirect_stdout
 import io
-from build import COMMON, HERE, PORTABLE, ROOT
+from build import COMMON, PORTABLE, ROOT, SOURCES
+import ascii_build  # build.py da them tools/ vao sys.path
 
 sys.path.insert(0, str(ROOT / 'apps/pc_bridge'))
 from backends import NativeKem, UartKem
@@ -41,9 +42,16 @@ class Rx(C.Structure):
 class Firmware:
     def __init__(self):
         OUT.mkdir(parents=True, exist_ok=True)
-        dll = OUT / 'stm32_bridge.dll'
-        subprocess.run(['gcc', *COMMON, '-shared', *[str(HERE / name) for name in PORTABLE],
-                        '-o', str(dll)], check=True)
+        # Build o ban sao ASCII neu duong dan du an co dau (GCC Windows doc sai Unicode).
+        base = ascii_build.build_root(ROOT, SOURCES)
+        stage = base / 'build_artifacts/stm32_bridge/host'
+        stage.mkdir(parents=True, exist_ok=True)
+        dll = stage / 'stm32_bridge.dll'
+        built = ascii_build.run(['gcc', *COMMON, '-shared',
+                                 *[base / 'firmware/stm32_bridge' / name for name in PORTABLE],
+                                 '-o', dll], base)
+        if built.returncode:
+            raise RuntimeError(built.stdout + built.stderr)
         self.lib = C.CDLL(str(dll))
         self.lib.bridge_handle.argtypes = [C.c_char_p, C.c_size_t, C.c_void_p, C.c_size_t]
         self.lib.bridge_handle.restype = C.c_size_t
@@ -85,6 +93,8 @@ class FirmwareTests(unittest.TestCase):
                     self.assertEqual(result['type'], 'encaps_result')
                     self.assertEqual(base64.b64decode(result['ct']), bytes.fromhex(expected['c']))
                     self.assertEqual(base64.b64decode(result['ss']), bytes.fromhex(expected['k']))
+                    # Truong do thoi gian luon co; tren host khong co DWT nen bang 0.
+                    self.assertEqual((result['encaps_cycles'], result['clock_hz']), (0, 0))
                     counts[0] += 1
                 else:
                     self.assertEqual(result['type'] == 'encaps_result', expected['testPassed'])
@@ -95,6 +105,9 @@ class FirmwareTests(unittest.TestCase):
     def test_ping_and_no_entropy_fallback(self):
         result = self.firmware.request(message('ping', SID))
         self.assertEqual((result['type'], result['entropy']), ('pong', 'pc-os-urandom'))
+        # Ban host khong co clock MCU; firmware that bao 84/168/16 MHz theo build.
+        self.assertEqual((result['clock_hz'], result['baud'], result['opt'], result['arena_bytes']),
+                         (0, 115200, 'host', 32768))
         request = self.req(); del request['m']
         self.assertEqual(self.firmware.request(request)['code'], 'ENTROPY_REQUIRED')
 
@@ -230,14 +243,47 @@ class FirmwareTests(unittest.TestCase):
             stored = json.loads(saved.call_args.args[0])
             self.assertEqual(stored['status'], 'PASS')
             self.assertIn('started_utc', stored)
-        for self_test, pipeline in [(True, False), (False, True)]:
-            with self.subTest(self_test=self_test, pipeline=pipeline), \
+        for self_test, pipeline, bench in [(True, False, 0), (False, True, 0), (False, False, 3)]:
+            with self.subTest(self_test=self_test, pipeline=pipeline, bench=bench), \
                  patch.object(probe.serial, 'Serial', return_value=SimulatedSerial(corrupt=True)), \
                  patch.object(probe.list_ports, 'comports', return_value=[]), \
                  patch.object(Path, 'write_text') as saved, redirect_stdout(io.StringIO()):
                 with self.assertRaisesRegex(RuntimeError, 'FAIL'):
-                    probe.run('SIMULATED', self_test=self_test, pipeline=pipeline)
+                    probe.run('SIMULATED', self_test=self_test, pipeline=pipeline, bench=bench)
                 saved.assert_not_called()
+
+    def test_probe_benchmark_writes_csv_and_summary(self):
+        import probe
+        firmware = self.firmware
+        class TimedSerial:
+            # Gia lap firmware MCU gui so chu ky DWT: 5 000 000 chu ky @ 84 MHz.
+            def __init__(self): self.buffer = bytearray()
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def reset_input_buffer(self): self.buffer.clear()
+            def write(self, raw):
+                response = parse(firmware.raw(raw))
+                if response['type'] == 'encaps_result':
+                    response.update(encaps_cycles=5_000_000, clock_hz=84_000_000)
+                self.buffer.extend(encode(response) + b'\n'); return len(raw)
+            def read(self, n):
+                raw = bytes(self.buffer[:n]); del self.buffer[:n]; return raw
+        printed = io.StringIO()
+        with patch.object(probe.serial, 'Serial', return_value=TimedSerial()), \
+             patch.object(probe.list_ports, 'comports', return_value=[]), \
+             patch.object(Path, 'write_text') as saved, redirect_stdout(printed):
+            report = probe.run('SIMULATED', self_test=False, bench=30, baud=460800)
+        self.assertEqual(report['bench_runs'], 30)
+        summary = report['bench_summary']
+        self.assertEqual(summary['encaps_cycles']['mean'], 5_000_000)
+        self.assertAlmostEqual(summary['mcu_ms']['median'], 5_000_000 / 84_000)
+        self.assertEqual(summary['pc_encaps_ms']['n'], 30)
+        self.assertEqual(report['uart_baud'], 460800)
+        # File CSV (30 dong + tieu de) ghi truoc, JSON tong hop ghi sau cung.
+        csv_text, json_text = saved.call_args_list[0].args[0], saved.call_args_list[-1].args[0]
+        self.assertEqual(len(csv_text.strip().splitlines()), 31)
+        self.assertEqual(json.loads(json_text)['bench_runs'], 30)
+        self.assertIn('| Encaps tren MCU (ms) |', printed.getvalue())
 
 
 if __name__ == '__main__':

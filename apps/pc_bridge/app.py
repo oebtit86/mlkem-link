@@ -112,13 +112,18 @@ class BridgeApp:
         row = tk.Frame(main, bg=BG)
         row.pack(fill='x', pady=12)
         self.metrics = []
-        for title, initial in [('BẢN TIN HỢP LỆ', '0'), ('ENCAPS / UART', '—'), ('AES + KDF', '—')]:
+        self.metric_notes = []
+        for title, initial in [('BẢN TIN HỢP LỆ', '0'), ('ENCAPS (TỔNG VÒNG)', '—'),
+                               ('ENCAPS THUẦN TRÊN MCU', '—'), ('AES + KDF', '—')]:
             card = tk.Frame(row, bg=CARD, padx=14, pady=9)
             card.pack(side='left', fill='x', expand=True, padx=(0, 6))
             self.label(card, title, 9, MUTED).pack(anchor='w')
             lbl = self.label(card, initial, 18, INK, bold=True)
             lbl.pack(anchor='w')
+            note = self.label(card, '', 8, MUTED)
+            note.pack(anchor='w')
             self.metrics.append(lbl)
+            self.metric_notes.append(note)
 
         panes = tk.Frame(main, bg=BG)
         panes.pack(fill='both', expand=True)
@@ -160,9 +165,11 @@ class BridgeApp:
         demo = self.mode.get() == 'demo'
         if hasattr(self, 'mode_label'):
             self.mode_label.configure(text=('DEMO PC  •  ML-KEM và AES chạy thật; FPGA / STM32 được mô phỏng'
-                if demo else 'UART THẬT  •  STM32 cần firmware Encaps tương thích giao thức v1'))
+                if demo else 'UART THẬT  •  Encaps chạy trên STM32; nút gửi demo mô phỏng phía FPGA trên PC này'))
         if hasattr(self, 'demo_btn'):
-            self.demo_btn.configure(state='normal' if demo and not self.busy else 'disabled')
+            # Ca hai che do deu tu thu duoc: o che do UART, KeyGen/Decaps chay tren PC
+            # con Encaps di qua STM32 that, nen khong can phia FPGA de kiem tra.
+            self.demo_btn.configure(state='disabled' if self.busy else 'normal')
 
     def refresh_ports(self):
         devices = list(list_ports.comports())
@@ -212,7 +219,7 @@ class BridgeApp:
         self.status.set('Đang dừng…')
 
     def demo(self):
-        if self.busy or self.mode.get() != 'demo':
+        if self.busy:
             return
         text = self.input.get('1.0', 'end-1c')
         tamper = self.tamper.get()
@@ -257,17 +264,28 @@ class BridgeApp:
                 self._set_output('')
                 self.verified.configure(text='Đang chờ kiểm tra thẻ GCM', fg=MUTED)
                 for label in self.steps: label.configure(bg=CARD, fg=MUTED)
-                self.metrics[1].configure(text='—'); self.metrics[2].configure(text='—')
+                for metric in self.metrics[1:]: metric.configure(text='—')
+                for note in self.metric_notes[1:]: note.configure(text='')
                 self.status.set('Đang xử lý phiên ' + data['session'][:8])
                 self._append_log('Kết nối từ ' + data['peer'] + ' • phiên ' + data['session'][:8])
             elif kind == 'step':
                 self.steps[data['index']].configure(bg='#DDF3EB', fg=GREEN)
-                if 'encaps_ms' in data: self.metrics[1].configure(text=f"{data['encaps_ms']:.2f} ms")
+                if 'encaps_ms' in data:
+                    self.metrics[1].configure(text=f"{data['encaps_ms']:.2f} ms")
+                    self.metric_notes[1].configure(text='gồm truyền UART và chờ thiết bị'
+                                                   if self.mode.get() == 'uart' else 'thư viện C trên PC')
+                    if data.get('mcu_ms') is not None:
+                        self.metrics[2].configure(text=f"{data['mcu_ms']:.2f} ms")
+                        self.metric_notes[2].configure(
+                            text=f"{data['cycles']:,} chu kỳ @ {data['clock_hz'] / 1e6:g} MHz")
+                    elif self.mode.get() == 'demo':
+                        self.metric_notes[2].configure(text='chỉ có khi chạy STM32')
                 self._append_log(data['detail'])
             elif kind == 'plaintext':
                 self.received += 1
                 self.metrics[0].configure(text=str(self.received))
-                self.metrics[2].configure(text=f"{data['aes_ms']:.2f} ms")
+                self.metrics[3].configure(text=f"{data['aes_ms']:.2f} ms")
+                self.metric_notes[3].configure(text=f"tổng phiên {data['total_ms']:.1f} ms")
                 self._set_output(data['text'])
                 self.verified.configure(text=f"GCM hợp lệ • {data['size']} byte UTF-8", fg=GREEN)
                 self.status.set('Đã nhận thành công • đang chờ kết nối tiếp theo')

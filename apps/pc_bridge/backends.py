@@ -13,7 +13,24 @@ DEFAULT_LIBRARY = ROOT / 'build_artifacts/host/mlkem_api.dll'
 _LOCK = threading.Lock()  # Backend C dung chung workspace, khong reentrant.
 
 
+def encaps_timing(obj):
+    """Doc thoi gian Encaps do tren MCU (DWT) neu firmware co gui; None neu khong co.
+
+    Tra ve dict {cycles, clock_hz, mcu_ms}. Firmware cu khong co truong nay van dung duoc.
+    """
+    cycles, clock = obj.get('encaps_cycles'), obj.get('clock_hz')
+    if cycles is None and clock is None:
+        return None
+    if (type(cycles) is not int or type(clock) is not int or
+            not 0 <= cycles < 2 ** 32 or not 0 <= clock <= 1_000_000_000):
+        raise ProtocolError('Truong do thoi gian cua STM32 khong hop le')
+    return {'cycles': cycles, 'clock_hz': clock,
+            'mcu_ms': cycles * 1000 / clock if clock and cycles else None}
+
+
 class NativeKem:
+    last_stats = None  # PC khong co so do chu ky rieng; bridge tu do thoi gian
+
     def __init__(self, library=None):
         path = Path(library or DEFAULT_LIBRARY).resolve()
         if not path.is_file():
@@ -65,6 +82,8 @@ class NativeKem:
 class UartKem:
     def __init__(self, port, baud=115200, timeout=15, transport=None):
         self.timeout = timeout
+        self.baud = baud
+        self.last_stats = None
         self.serial = transport or serial.Serial(port, baudrate=baud, timeout=0.1, write_timeout=2)
 
     def encaps(self, pk, session, cancel=None):
@@ -74,7 +93,9 @@ class UartKem:
         # Ban F405 dung cung giao thuc. m/ss chi di tren UART cuc bo tin cay.
         request = encode(message('encaps_request', session, ek=pack_bytes(pk),
                                  m=pack_bytes(os.urandom(32)))) + b'\n'
+        self.last_stats = None
         self.serial.reset_input_buffer()
+        started = time.perf_counter()
         if self.serial.write(request) != len(request):
             raise ProtocolError('UART ghi chua du goi')
         raw = bytearray()
@@ -94,7 +115,18 @@ class UartKem:
                     code = obj.get('code')
                     raise ProtocolError('STM32: ' + (code if isinstance(code, str) and code in codes else 'ERROR'))
                 expect(obj, 'encaps_result', session)
-                return (unpack_bytes(obj, 'ct', 1088), unpack_bytes(obj, 'ss', 32))
+                result = (unpack_bytes(obj, 'ct', 1088), unpack_bytes(obj, 'ss', 32))
+                # Tach thoi gian: tong vong UART = truyen yeu cau + Encaps tren MCU + truyen ket qua.
+                total_ms = (time.perf_counter() - started) * 1000
+                timing = encaps_timing(obj) or {}
+                wire_bytes = len(request) + len(raw) + 1
+                self.last_stats = {
+                    'roundtrip_ms': total_ms, 'mcu_ms': timing.get('mcu_ms'),
+                    'cycles': timing.get('cycles'), 'clock_hz': timing.get('clock_hz'),
+                    'uart_bytes': wire_bytes,
+                    # 8N1: 10 bit tren day cho moi byte.
+                    'uart_wire_ms': wire_bytes * 10 * 1000 / self.baud if self.baud else None}
+                return result
             raw.extend(chunk)
             if len(raw) >= UART_LIMIT:
                 raise ProtocolError('Goi UART qua dai')

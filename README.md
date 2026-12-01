@@ -1,6 +1,6 @@
 # ML-KEM Link
 
-Ứng dụng trao đổi khóa ML-KEM-768 và giải mã AES-256-GCM, kết nối máy tính với STM32F411/F405 qua UART. Đây là phân hệ phía nhận trong đồ án tăng tốc KeyGen ML-KEM-768 trên FPGA.
+Ứng dụng trao đổi khóa ML-KEM-768 và giải mã AES-256-GCM, kết nối máy tính với STM32F405 qua UART (nhóm dùng F405; profile F411 vẫn được giữ). Đây là phân hệ phía nhận trong đồ án tăng tốc KeyGen ML-KEM-768 trên FPGA.
 
 ## Mục tiêu và phạm vi
 
@@ -35,9 +35,11 @@ F411 không có RNG phần cứng. Cả hai cấu hình hiện nhận `m` 32 byt
 | Máy nhận TCP | Điều phối phiên, HKDF và xác thực AES-GCM | `apps/pc_bridge/bridge.py` |
 | Giao thức | Framing, Base64, kích thước, mã phiên và AAD | `apps/pc_bridge/protocol.py` |
 | Backend | Gọi DLL trên PC hoặc gửi yêu cầu UART | `apps/pc_bridge/backends.py` |
-| Firmware | USART2, parser JSON, Encaps và quản lý bộ nhớ | `firmware/stm32_bridge/` |
+| Firmware | USART2, PLL, đo chu kỳ DWT, parser JSON, Encaps và quản lý bộ nhớ | `firmware/stm32_bridge/` |
 | Wrapper C | KeyGen, Encaps, Decaps và kiểm tra khóa trên PC | `src/` |
-| Kiểm chứng | Vector NIST ACVP, thử lỗi, pipeline và giao tiếp | `tests/`, các file `test_*.py` |
+| Kiểm chứng | Vector NIST ACVP, thử lỗi, pipeline, giao tiếp và benchmark | `tests/`, các file `test_*.py`, `probe.py` |
+| Ghép nối | Vector cố định cho HKDF/AES-GCM/khung TCP | `apps/pc_bridge/interop_vector.*` |
+| Công cụ build | Biên dịch được trong thư mục có dấu tiếng Việt | `tools/ascii_build.py` |
 
 ML-KEM tái sử dụng **mlkem-native v2.0.0 portable C**. AES-GCM/HKDF sử dụng `cryptography`, UART sử dụng `pySerial`, giao diện sử dụng Tkinter. Phần tích hợp của dự án gồm giao diện, giao thức, wrapper, firmware UART, cấu hình bộ nhớ và công cụ kiểm thử. Nguồn, phiên bản và giấy phép được giữ trong [third_party/mlkem-native](third_party/mlkem-native/README_INTEGRATION.md).
 
@@ -66,17 +68,18 @@ Build firmware khi `arm-none-eabi-gcc` có trong PATH:
 python firmware\stm32_bridge\build.py --board all
 ```
 
-Compiler cũng có thể được chỉ định bằng `--compiler` hoặc biến môi trường `ARM_GCC`. File HEX/ELF/BIN được sinh tại `build_artifacts/stm32_bridge/f411` và `f405`.
+Compiler cũng có thể được chỉ định bằng `--compiler` hoặc biến môi trường `ARM_GCC`. Mặc định `build.py` chỉ build F405; `--board all` build thêm F411. File HEX/ELF/BIN được sinh tại `build_artifacts/stm32_bridge/f405` (và `f411` nếu có).
 
 ## Kết quả và giới hạn
 
-| Nội dung | Kết quả đã ghi nhận ngày 23/11/2026 |
+| Nội dung | Kết quả đã ghi nhận ngày 02/12/2026 |
 |---|---|
 | NIST ACVP cho DLL PC | 80/80 PASS |
-| Kiểm thử app | 11/11 PASS |
-| Kiểm thử firmware C trên PC | 9/9 PASS |
-| Build Cortex-M4 F411/F405 | PASS |
-| Nạp/chạy STM32 và UART vật lý | Chưa thực hiện |
+| Kiểm thử app | 14/14 PASS |
+| Kiểm thử firmware C trên PC | 10/10 PASS |
+| Build Cortex-M4 F411/F405 (PLL 84/168 MHz; Os, O2, O3) | PASS |
+| STM32F405 thật (168 MHz, USART1 PA9/PA10, CP2102) | Ping, ACVP Encaps 25/25, pipeline 8/8 PASS |
+| Encaps trên STM32F405 (100 lần) | 1 415 340 chu kỳ = 8,42 ms trung bình; vòng UART 115200 ≈ 301 ms ([số liệu](results/stm32_f405/)) |
 | Tích hợp FPGA và thử Internet thực tế | Chưa thực hiện |
 
 Phạm vi kiểm chứng được trình bày trong [VALIDATION.md](VALIDATION.md). Kết quả host không thay cho kiểm thử phần cứng. Giao thức hiện chưa có TLS hoặc cơ chế xác thực danh tính đối tác; phạm vi thử nghiệm là localhost/LAN/VPN tin cậy. UART được coi là kết nối cục bộ tin cậy.
@@ -95,6 +98,11 @@ VALIDATION.md          Phuong phap va ket qua kiem chung
 ```
 
 Tài liệu thành phần: [Ứng dụng PC](apps/pc_bridge/README.md), [Đặc tả giao thức](apps/pc_bridge/PROTOCOL.md), [Firmware STM32](firmware/stm32_bridge/README.md).
+
+Tài liệu theo vai trò:
+
+- [Hướng dẫn phía nhận (Thái)](docs/HUONG_DAN_PHIA_THAI.md): vai trò, lộ trình đưa lên phần cứng, thí nghiệm đo cho báo cáo, kiến thức bảo vệ.
+- [Hướng dẫn ghép nối cho phía FPGA](docs/GHEP_NOI_PHIA_FPGA.md): những gì máy gửi phải làm đúng và cách tự kiểm tra bằng [`interop_vector.json`](apps/pc_bridge/interop_vector.json).
 
 ## Quản lý phiên bản
 
